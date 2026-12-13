@@ -74,7 +74,9 @@ struct SideRelayAppStatus: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let issue = companion.connectionIssue {
+            if companion.configuration == nil {
+                SideRelayConnectionButton(title: "Connect to SideRelay")
+            } else if let issue = companion.connectionIssue {
                 Label(issue, systemImage: "exclamationmark.circle")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -175,6 +177,7 @@ struct SideRelayUpdateSettings: View {
 
     var body: some View {
         Section {
+            SideRelayConnectionButton(title: "Server Connection")
             Toggle("Update LiveContainer Automatically", isOn: Binding(
                 get: { companion.status?.autoUpdate ?? false },
                 set: { value in Task { await companion.setAutoUpdate(value) } }
@@ -203,9 +206,126 @@ struct SideRelayUpdateSettings: View {
         } header: {
             Text("SideRelay")
         } footer: {
-            Text("Your Mac installs new releases when it can reach this iPhone.")
+            if companion.status?.autoUpdate != nil {
+                Text("SideRelay on your Mac installs new releases when it can reach this iPhone.")
+            }
         }
         .task { await companion.load() }
+    }
+}
+
+private struct SideRelayConnectionButton: View {
+    let title: String
+    @EnvironmentObject private var companion: SideRelayConnection
+    @State private var editing = false
+
+    var body: some View {
+        Button(title) { editing = true }
+            .sheet(isPresented: $editing) {
+                SideRelayConnectionForm(configuration: companion.configuration)
+                    .environmentObject(companion)
+            }
+    }
+}
+
+private struct SideRelayConnectionForm: View {
+    @EnvironmentObject private var companion: SideRelayConnection
+    @Environment(\.dismiss) private var dismiss
+    @State private var address: String
+    @State private var deviceID: String
+    @State private var issue: String?
+    @State private var connecting = false
+
+    init(configuration: SideRelayConfiguration?) {
+        _address = State(initialValue: configuration?.base.absoluteString ?? "")
+        _deviceID = State(initialValue: configuration?.deviceID ?? "")
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Tailscale Serve URL").font(.subheadline)
+                        TextField("https://server.example.ts.net:19445", text: $address)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("Tailscale Serve URL")
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Device ID").font(.subheadline)
+                        TextField("Paste the ID from SideRelay", text: $deviceID)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("Device ID")
+                    }
+                } footer: {
+                    Text("Connect this device to Tailscale, then use its Device ID from SideRelay.")
+                }
+                .disabled(connecting)
+                if let issue {
+                    Section {
+                        Label(issue, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Server Connection")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }.disabled(connecting)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if connecting {
+                        ProgressView().accessibilityLabel("Connecting")
+                    } else {
+                        Button("Connect", action: connect)
+                            .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                      deviceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                      companion.loading)
+                    }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .interactiveDismissDisabled(connecting)
+    }
+
+    private func connect() {
+        guard let configuration = SideRelayConfiguration(address: address, deviceID: deviceID) else {
+            issue = "Enter the HTTPS Tailscale Serve URL and a valid Device ID from SideRelay."
+            return
+        }
+        issue = nil
+        connecting = true
+        Task {
+            defer { connecting = false }
+            if let error = await companion.connect(configuration) { issue = error }
+            else { dismiss() }
+        }
+    }
+}
+
+struct SideRelayConfiguration {
+    let base: URL
+    let deviceID: String
+
+    init?(address: String, deviceID: String) {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = deviceID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var url = URLComponents(string: address), url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(),
+              host.range(of: #"^[a-z0-9-]+(?:\.[a-z0-9-]+)+\.ts\.net$"#, options: .regularExpression) != nil,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              ["", "/"].contains(url.percentEncodedPath),
+              UUID(uuidString: id) != nil else { return nil }
+        url.scheme = "https"
+        url.host = host
+        url.path = ""
+        guard let base = url.url else { return nil }
+        self.base = base
+        self.deviceID = id
     }
 }
 
@@ -255,6 +375,8 @@ struct SideRelayVersionFooter: View {
 
 @MainActor
 final class SideRelayConnection: ObservableObject {
+    private static let configurationKey = "SideRelayServerConnection"
+    @Published private(set) var configuration = SideRelayConnection.savedConfiguration()
     @Published private(set) var status: DeviceStatus?
     @Published private(set) var connectionIssue: String?
     @Published private(set) var refreshMessage: String?
@@ -263,6 +385,39 @@ final class SideRelayConnection: ObservableObject {
     @Published private(set) var expiryAlerts = UserDefaults.standard.bool(forKey: "SideRelayExpiryAlerts")
     private var alertRevision = 0
     private let installedIcons = NSCache<NSString, UIImage>()
+
+    private static func savedConfiguration() -> SideRelayConfiguration? {
+        let stored = UserDefaults.standard.dictionary(forKey: configurationKey)
+        let embedded = Bundle.main.object(forInfoDictionaryKey: "SideRelayConnection") as? [String: String]
+        for values in [stored, embedded] {
+            if let address = values?["address"] as? String, let deviceID = values?["deviceID"] as? String,
+               let configuration = SideRelayConfiguration(address: address, deviceID: deviceID) {
+                return configuration
+            }
+        }
+        return nil
+    }
+
+    func connect(_ candidate: SideRelayConfiguration) async -> String? {
+        guard !loading else { return "Wait for the current operation to finish and try again." }
+        loading = true
+        defer { loading = false }
+        do {
+            let verified: DeviceStatus = try await request(path: "status", using: candidate)
+            UserDefaults.standard.set(["address": candidate.base.absoluteString, "deviceID": candidate.deviceID],
+                                      forKey: Self.configurationKey)
+            configuration = candidate
+            installedIcons.removeAllObjects()
+            status = verified
+            connectionIssue = nil
+            settingsError = nil
+            refreshMessage = nil
+            await scheduleExpiryAlerts()
+            return nil
+        } catch {
+            return connectionMessage(error)
+        }
+    }
 
     func installedAppIcon(_ app: ManagedApp, television: String? = nil) async -> UIImage? {
         let key = app.iconLoadKey as NSString
@@ -383,7 +538,7 @@ final class SideRelayConnection: ObservableObject {
             connectionIssue = nil
             settingsError = nil
         } catch {
-            settingsError = "Could not save this setting on the Mac."
+            settingsError = "Could not save this setting."
         }
     }
 
@@ -434,7 +589,7 @@ final class SideRelayConnection: ObservableObject {
     private func connectionMessage(_ error: Error) -> String {
         switch error as? ConnectionError {
         case .notConfigured:
-            return "Install SideRelay from the Mac to connect this iPhone."
+            return "Connect this iPhone to your SideRelay server."
         case .denied:
             return "SideRelay did not recognize this iPhone. Connect to the same Tailscale account and check Devices in SideRelay."
         default:
@@ -456,27 +611,18 @@ final class SideRelayConnection: ObservableObject {
         guard launcher.id.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else {
             throw URLError(.badServerResponse)
         }
-        return try networkConfiguration().base
+        guard let configuration else { throw ConnectionError.notConfigured }
+        return configuration.base
             .appendingPathComponent("home-screen/launch")
             .appendingPathComponent(launcher.id, isDirectory: true)
     }
 
-    private func networkConfiguration() throws -> (base: URL, deviceID: String) {
-        let config = Bundle.main.object(forInfoDictionaryKey: "SideRelayConnection") as? [String: String]
-        guard let endpoint = config?["address"], let deviceID = config?["deviceID"],
-              let base = URL(string: endpoint), base.scheme == "https",
-              let port = base.port, [19445, 19447].contains(port),
-              let host = base.host, host.hasSuffix(".ts.net"), base.user == nil, base.password == nil else {
-            throw ConnectionError.notConfigured
-        }
-        return (base, deviceID)
-    }
-
     fileprivate func request<Result: Decodable>(path: String, body: Data? = nil, file: URL? = nil,
-                                                 progress: (@Sendable (Int64, Int64) -> Void)? = nil) async throws -> Result {
-        let (base, deviceID) = try networkConfiguration()
-        var request = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: file == nil ? 15 : 300)
-        request.setValue(deviceID, forHTTPHeaderField: "X-SideRelay-Device")
+                                                 progress: (@Sendable (Int64, Int64) -> Void)? = nil,
+                                                 using candidate: SideRelayConfiguration? = nil) async throws -> Result {
+        guard let configuration = candidate ?? configuration else { throw ConnectionError.notConfigured }
+        var request = URLRequest(url: configuration.base.appendingPathComponent(path), timeoutInterval: file == nil ? 15 : 300)
+        request.setValue(configuration.deviceID, forHTTPHeaderField: "X-SideRelay-Device")
         if let body {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

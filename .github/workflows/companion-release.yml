@@ -1,0 +1,55 @@
+name: Publish iPhone Companion
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-companion-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the generic Companion
+        run: |
+          bash Compagnon/publier-ipa.sh "$RUNNER_TEMP/companion"
+          cd "$RUNNER_TEMP/companion"
+          shasum -a 256 SideRelayCompanion.ipa > SideRelayCompanion.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone-companion
+          path: ${{ runner.temp }}/companion/SideRelayCompanion.ipa*
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone-companion
+      - name: Publish the Companion release
+        run: |
+          sha256sum --check SideRelayCompanion.ipa.sha256
+          version="$(python3 - <<'PY'
+          import plistlib
+          from zipfile import ZipFile
+          with ZipFile("SideRelayCompanion.ipa") as ipa:
+              print(plistlib.loads(ipa.read("Payload/LiveContainer.app/Info.plist"))["SideRelayVersion"])
+          PY
+          )"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "companion-v$version" --target "$GITHUB_SHA" --latest=false \
+            --title "SideRelay $version for iPhone and iPad" \
+            --notes "Import SideRelayCompanion.ipa into SideRelay, then sign and install it with your Apple Account. In the Companion, enter your Tailscale Serve URL and SideRelay Device ID. [Docker setup](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/DOCKER.md#install-the-iphone-companion)." \
+            SideRelayCompanion.ipa SideRelayCompanion.ipa.sha256

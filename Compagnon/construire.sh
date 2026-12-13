@@ -47,9 +47,14 @@ for catalogue in resources.rglob('*.xcstrings'):
             entry['localizations'] = {k: v for k, v in entry['localizations'].items() if k == 'en'}
     catalogue.write_text(json.dumps(document, ensure_ascii=False))
 PY
+signing=()
+if [[ "${SIDERELAY_COMPANION_UNSIGNED:-0}" == "1" ]]; then
+    signing=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+fi
 xcodebuild archive -project "$source/LiveContainer.xcodeproj" -scheme LiveContainer \
     -configuration Release -destination 'generic/platform=iOS' -archivePath "$workspace/SideRelay.xcarchive" \
-    -derivedDataPath "$workspace/derived" -clonedSourcePackagesDirPath "$workspace/packages"
+    -derivedDataPath "$workspace/derived" -clonedSourcePackagesDirPath "$workspace/packages" \
+    ${signing[@]+"${signing[@]}"}
 app="$workspace/SideRelay.xcarchive/Products/Applications/LiveContainer.app"
 [[ -d "$app/Frameworks/LiveContainerSwiftUI.framework" ]]
 /usr/bin/plutil -replace CFBundleDevelopmentRegion -string en "$app/Info.plist"

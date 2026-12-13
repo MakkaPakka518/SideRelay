@@ -1,5 +1,10 @@
 # Changelog
 
+## iPhone Companion 1.22.7 · 2026-12-13
+
+- Download the prebuilt iPhone and iPad Companion and install it through SideRelay on Docker. [#5](https://github.com/arkemys-consulting/SideRelay/issues/5)
+- Enter or change the Tailscale Serve URL and SideRelay Device ID in the Companion, with a connection check before saving.
+
 ## 1.28.10 · 2026-11-19
 
 ### macOS and Docker

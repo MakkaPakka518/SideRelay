@@ -86,15 +86,19 @@ The Docker engine signs the app and manages its job. The authenticated Mac helpe
 
 To install a guest in TVContainer, restart `Interface/DecouverteOrbStack.py` from this release with `--apple-tv`. Install SideRelay for Apple TV build 11 or later with its signing identity configured, then choose **Destination → Install in TVContainer** from Library or the Apple TV Store. The portal confirms when the companion imports the IPA.
 
-Building the companions and using the macOS menu bar, Dock, or Keychain require the Mac app.
+The macOS menu bar, Dock, and Keychain integrations are available in the Mac app. The iPhone Companion is available as a prebuilt IPA for Docker users.
 
-### Serve an existing iPhone companion
+### Install the iPhone Companion
 
-On a Linux host with Tailscale, set `SIDERELAY_COMPANION_OWNER` to your Tailscale login and start SideRelay with the companion override:
+Download [SideRelayCompanion.ipa](https://github.com/arkemys-consulting/SideRelay/releases/download/companion-v1.22.7/SideRelayCompanion.ipa). You can install it from a Linux Docker host or NAS with your Apple Account.
+
+On the Docker host, place [compose.companion.yaml](https://github.com/arkemys-consulting/SideRelay/blob/main/compose.companion.yaml) next to `compose.yaml`. Connect the host and the iPhone or iPad to Tailscale. Set `SIDERELAY_COMPANION_OWNER` to the Tailscale login on the iPhone or iPad, and `SIDERELAY_COMPANION_ADDRESS` to your host’s Tailscale Serve URL (for example `https://server.example.ts.net:19445`). Start SideRelay with both Compose files:
 
 ```sh
-docker compose -f compose.yaml -f compose.companion.yaml up -d --build
+docker compose -f compose.yaml -f compose.companion.yaml up -d --no-build
 ```
+
+If you installed SideRelay from source, use `--build` in place of `--no-build`.
 
 The portal and the companion endpoint listen on host loopback ports 18785 and 19446, respectively. Route the companion's HTTPS address to its endpoint with [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve):
 
@@ -102,9 +106,13 @@ The portal and the companion endpoint listen on host loopback ports 18785 and 19
 tailscale serve --bg --https=19445 http://127.0.0.1:19446
 ```
 
-Use the address configured in the iPhone companion and the existing SideRelay data volume with its matching device registration. The endpoint serves expiry status, refresh requests and Home Screen launchers. Building or updating the companion binary continues to use Xcode. Keep the companion endpoint on loopback so Tailscale Serve is the only network entry point.
+1. In the portal, register your iPhone or iPad in **Devices** using its pairing file and its Tailscale IP. Open the device and copy the UUID after `/devices/` in the address bar. This is the SideRelay **Device ID**.
+2. In **Apps → Library → Import IPA…**, import the IPA, then select **Install** and choose the device and Apple Account.
+3. Open SideRelay on the iPhone or iPad. In **Apps**, tap **Connect to SideRelay**. Enter the Tailscale Serve URL and the Device ID, then tap **Connect**. You can edit these values later in **Settings → SideRelay → Server Connection**.
 
-Set `SIDERELAY_COMPANION_ADDRESS` to the companion's `https://…ts.net:19445` address to enable **Import into LiveContainer**. Use port `19447` in both Tailscale Serve and that address to run alongside the Mac service. For signature status and refresh on 19447, use a companion build that supports that port and is configured with the Docker instance's address and device ID. Scan the private QR code on the selected Tailscale device to import the IPA into its existing LiveContainer. The link expires in five minutes and serves the selected IPA only to that device.
+The Companion shows signature expiry and lets you request a refresh. Keep the companion endpoint on loopback and use Tailscale Serve for access. Use port `19447` in Tailscale Serve and in both configurations if the Mac service already uses `19445`.
+
+`SIDERELAY_COMPANION_ADDRESS` also enables **Import into LiveContainer**. On the selected Tailscale device, scan the private import QR code. The link serves the selected IPA to that device for five minutes. Running guest apps uses LiveContainer’s signing setup.
 
 If the Docker engine can already manage an Apple TV through the Mac helper, set `SIDERELAY_COMPANION_TV_ADDRESSES` to a JSON object mapping each SideRelay Apple TV device ID to its own Tailscale IP address. This enables the paired TV's companion and its controls in the iPhone companion. The device ID and Tailscale address must match the installed companion and the paired Apple TV.
 

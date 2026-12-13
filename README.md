@@ -102,6 +102,8 @@ Use a Linux host with Docker and the Compose plugin to install and renew iPhone 
 4. **Pair your iPhone or iPad.** Use [idevice_pair](https://github.com/jkcoxson/idevice_pair) to save a **Remote Pairing** file. In SideRelay, open **Devices → Import Pairing File…** and enter the device’s local or Tailscale IP address.
 5. **Install and renew apps.** Connect your Apple Account in **Apple Accounts**, then choose **Get** in the **Store** or drop an IPA into **Apps**. Keep the container running and the device reachable over Wi-Fi for **Auto-Refresh**.
 
+For signature status and on-demand refresh from your iPhone or iPad, [install the prebuilt Companion](docs/DOCKER.md#install-the-iphone-companion). Sign the IPA in SideRelay and connect it to your Docker host over Tailscale.
+
 Keep both Docker volumes when upgrading. The [full Docker guide](docs/DOCKER.md) covers building from source, the IPA Inbox, companions and the Mac helper with Xcode required for Apple TV installs and renewals.
 
 ## Compare sideloading tools
