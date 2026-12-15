@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from PIL import Image, ImageOps
 
-from . import ArchiveIPA, Backup, BackupCrypto, CatalogueIPA, CoreDeviceDocker, ImportTVContainer, InspectionIPA, ProvisionnementIPA, SecuriteDocker, SignatureOrbStack
+from . import ArchiveIPA, Backup, BackupCrypto, CatalogueIPA, CoreDeviceDocker, ImportTVContainer, InspectionIPA, LoonWireGuard, ProvisionnementIPA, SecuriteDocker, SignatureOrbStack
 from . import EngineAccess
 from .ComposantsIPA import MAX_COMPONENTS_SIZE
 from .CompagnonIPA import tailnet_ip
@@ -820,7 +820,19 @@ class Portal(BaseHTTPRequestHandler):
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", row[0] or "").strip("-.")[:80] or "SideRelay"
         self.send_file(path, "application/octet-stream", name + ".ipa")
 
+    def loon_plugin(self, token):
+        cfg = LoonWireGuard.config()
+        if not LoonWireGuard.ready(cfg) or not LoonWireGuard.token_ok(cfg, token):
+            return self.reply(404, {"error": "Unknown SideRelay route."})
+        body = LoonWireGuard.plugin_text(cfg).encode()
+        self.headers_for(200, len(body), "text/plain; charset=utf-8")
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
     def handle_request(self):
+        # Loon 插件订阅: 手机经公网域名/IP 拉取, token 鉴权, 不受本地 Host 限制
+        if self.command in ("GET", "HEAD") and (m := re.fullmatch(r"/loon/([A-Za-z0-9_-]{16,128})\.plugin", urlsplit(self.path).path)):
+            return self.loon_plugin(m[1])
         host = self.headers.get("Host", "")
         origin = self.headers.get("Origin")
         if not HOST.fullmatch(host) or (origin and origin != f"http://{host}") or self.headers.get("Sec-Fetch-Site") == "cross-site":
@@ -860,6 +872,12 @@ class Portal(BaseHTTPRequestHandler):
             name = endpoint.removeprefix("assets/")
             if name in ASSETS:
                 return self.send_file(ROOT / "Interface" / name, ASSETS[name])
+        if self.command in ("GET", "HEAD") and endpoint == "loon":
+            body = LoonWireGuard.page_html(LoonWireGuard.config(), host).encode()
+            self.headers_for(200, len(body), "text/html; charset=utf-8")
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
         if self.command == "GET" and (batch := re.fullmatch(r"signed/(" + UUID + ")", endpoint)):
             return self.signed_batch(batch[1])
         if self.command in ("GET", "HEAD") and (package := re.fullmatch(r"ipa/(" + PACKAGE + ")", endpoint)):
