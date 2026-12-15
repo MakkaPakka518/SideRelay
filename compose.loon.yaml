@@ -1,0 +1,10 @@
+# Loon 组网 override: host 网络让容器直接经宿主机 wg-siderelay 接口到达手机 10.8.0.2
+# 用法: docker compose -f compose.yaml -f compose.loon.yaml up -d --no-build
+services:
+  siderelay:
+    network_mode: host
+    ports: !reset []
+    environment:
+      SIDERELAY_WEB_BIND: "127.0.0.1"
+      SIDERELAY_WEB_PORT: "${SIDERELAY_PORT:-18785}"
+      SIDERELAY_MDNS: "0"
