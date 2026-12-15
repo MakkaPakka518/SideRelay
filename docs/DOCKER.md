@@ -156,3 +156,11 @@ The engine follows the [JAS license terms](https://github.com/jkcoxson/jas/blob/
 | Apple Accounts and Activity | Apple sign-in and verification, App IDs, certificate management, job progress and installation logs. |
 
 The Mac builds companion binaries through Xcode and supplies native window, menu bar, Dock and Keychain integration. In Docker, enable **Settings → Notifications** to receive signature expiry alerts while the portal stays open in a supported desktop browser. The experimental cellular MDM tool is separate from the Docker image.
+
+## Loon plugin networking (Tailscale alternative)
+
+Instead of Tailscale, the phone can join through a WireGuard node inside Loon
+(Loon is already the VPN, so no extra VPN slot): run `scripts/loon-wg-setup.sh`
+on the host, start with `docker compose -f compose.yaml -f compose.loon.yaml up -d --no-build`,
+open `/_siderelay/loon` in the portal for the plugin subscription link, import it
+in Loon, and register the device with IP `10.8.0.2`. See [LOON-WG.md](LOON-WG.md).
