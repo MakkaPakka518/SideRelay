@@ -10,10 +10,11 @@ SideRelay 容器经宿主机 WG 接口主动到达手机配对服务续签。Loo
 - 面板添加设备时 IP 填 `10.8.0.2`（代替 Tailscale IP）。
 
 ## 部署
-1. VPS root 运行 `scripts/loon-wg-setup.sh`（生成密钥、WG 服务端、nftables，把订阅配置写进 secrets 卷 `loon-wg.json`）。安全组放行 UDP 51821（`WG_PORT` 可改，`ENDPOINT_HOST` 可指定域名）。
-2. 用 host 网络启动：`docker compose -f compose.yaml -f compose.loon.yaml up -d --no-build`
-3. 面板打开 `/_siderelay/loon`，复制插件订阅链接（`/loon/<token>.plugin`）在 Loon 里按 URL 导入，或点一键导入。订阅链接要手机能访问到面板端口（域名反代或临时开端口）；链接含手机私钥，勿外传。
-4. 启用插件、重连 Loon，面板添加设备 IP 填 10.8.0.2，导入配对文件后试 Refresh。
+1. 先有镜像：fork 的 Actions 手动触发 Publish Docker release（version 填与 Info.plist 一致的 1.28.10），下载 release 里的镜像包+`compose.yaml`+`compose.loon.yaml`+`loon-wg-setup.sh`；`docker load` 后先 `docker compose up -d --no-build` 起一次创建数据卷（上游原版镜像没有汉化/Loon 页，别下错）。
+2. VPS root 运行 `loon-wg-setup.sh`（生成密钥、WG 服务端、nftables，把订阅配置写进 secrets 卷 `loon-wg.json`；脚本按标签自动找带项目名前缀的卷）。安全组放行 UDP 51821（`WG_PORT` 可改，`ENDPOINT_HOST` 可指定域名）。
+3. 用 host 网络重启：`docker compose -f compose.yaml -f compose.loon.yaml up -d --no-build`
+4. 面板打开 `/_siderelay/loon`，复制插件订阅链接（`/loon/<token>.plugin`）在 Loon 里按 URL 导入，或点一键导入。订阅链接要手机能访问到面板端口（域名反代或临时开端口）；链接含手机私钥，勿外传。
+5. 启用插件、重连 Loon，面板添加设备 IP 填 10.8.0.2，导入配对文件后试 Refresh。
 
 ## 配置覆盖
 环境变量可覆盖 `loon-wg.json`：`SIDERELAY_WG_ENDPOINT`、`SIDERELAY_WG_SERVER_PUBKEY`、
