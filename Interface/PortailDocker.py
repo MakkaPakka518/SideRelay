@@ -559,27 +559,27 @@ class Portal(BaseHTTPRequestHandler):
         access = self.server.access
         if self.command == "POST":
             if self.headers.get_content_type() != "application/x-www-form-urlencoded":
-                raise ValueError("Invalid sign-in form.")
+                raise ValueError("登录表单无效。")
             length = self.body_length(1024)
             fields = parse_qs(self.rfile.read(length).decode("utf-8"), max_num_fields=1)
             status, token = access.sign_in(fields.get("key", [""])[0].strip())
             if token:
                 return self.redirect("/", access.session_cookie(token))
-            message = ("Too many attempts. Try again in a minute." if status == 429
-                       else "That access key is incorrect.")
+            message = ("尝试次数过多，请一分钟后再试。" if status == 429
+                       else "访问密钥不正确。")
         feedback = f'<p role="alert">{message}</p>' if message else ""
-        body = b'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' + HEAD + f"""
-            <title>Sign In to SideRelay</title></head><body class="sr-portal-login">
+        body = b'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' + HEAD + f"""
+            <title>登录 SideRelay</title></head><body class="sr-portal-login">
             <main class="card">
                 <img src="{PREFIX}assets/{ICON}" width="56" height="56" alt="">
-                <h1>Sign In to SideRelay</h1>
-                <p>Enter the portal access key for this Docker instance.</p>
+                <h1>登录 SideRelay</h1>
+                <p>输入此 Docker 实例的面板访问密钥。</p>
                 <form method="post" action="{PREFIX}login">
-                    <label for="portal-key">Portal Access Key</label>
+                    <label for="portal-key">面板访问密钥</label>
                     <input type="password" id="portal-key" name="key" autocomplete="current-password"
                            maxlength="128" required autofocus>
                     {feedback}
-                    <button type="submit" class="btn btn-primary">Sign In</button>
+                    <button type="submit" class="btn btn-primary">登录</button>
                 </form>
             </main></body></html>""".encode()
         headers = {"Retry-After": "60"} if status == 429 else None
