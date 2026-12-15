@@ -5,7 +5,14 @@ set -e
 [ "$(id -u)" = 0 ] || { echo "请用 root 运行"; exit 1; }
 WG_PORT="${WG_PORT:-51821}"
 ENDPOINT_HOST="${ENDPOINT_HOST:-$(curl -s4 --max-time 5 ifconfig.me || hostname -I | awk '{print $1}')}"
-SECRETS_DIR="${SECRETS_DIR:-$(docker volume inspect siderelay_secrets -f '{{.Mountpoint}}' 2>/dev/null || echo /var/lib/siderelay-secrets)}"
+# Compose 给命名卷加项目名前缀(如 siderelay_siderelay_secrets), 不能写死卷名;
+# 按 compose 标签找, 找不到说明还没 docker compose up 过, 配置写哪容器都读不到。
+if [ -z "${SECRETS_DIR:-}" ]; then
+  VOL=$(docker volume ls -q --filter label=com.docker.compose.volume=siderelay_secrets | head -n1)
+  [ -n "$VOL" ] || VOL=$(docker volume ls -q | grep -E '(^|_)siderelay_secrets$' | head -n1 || true)
+  [ -n "$VOL" ] || { echo "没找到 siderelay_secrets 卷: 先 docker compose up -d --no-build 起一次创建卷, 再重跑本脚本"; exit 1; }
+  SECRETS_DIR=$(docker volume inspect "$VOL" -f '{{.Mountpoint}}')
+fi
 apt-get update -qq && apt-get install -y -qq wireguard-tools nftables curl python3 >/dev/null
 mkdir -p /etc/wireguard "$SECRETS_DIR" && chmod 700 /etc/wireguard
 if [ ! -f /etc/wireguard/siderelay-server.key ]; then
