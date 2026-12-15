@@ -132,10 +132,11 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="docker-v$VERSION"
-          cp compose.yaml release/
+          cp compose.yaml compose.loon.yaml release/
+          cp scripts/loon-wg-setup.sh release/
           (
             cd release
-            sha256sum "SideRelay-Docker-$VERSION-linux-amd64.tar.gz" "SideRelay-Docker-$VERSION-linux-arm64.tar.gz" compose.yaml > SHA256SUMS
+            sha256sum "SideRelay-Docker-$VERSION-linux-amd64.tar.gz" "SideRelay-Docker-$VERSION-linux-arm64.tar.gz" compose.yaml compose.loon.yaml loon-wg-setup.sh > SHA256SUMS
           )
           cat > release-notes.md <<'EOF'
           Run the SideRelay browser portal and signature renewal on a Linux Docker host.
@@ -166,5 +167,5 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --draft --latest=false \
               --title "SideRelay $VERSION for Docker" --notes-file release-notes.md
           fi
-          gh release upload "$tag" release/*.tar.gz release/compose.yaml release/SHA256SUMS --clobber
+          gh release upload "$tag" release/*.tar.gz release/compose.yaml release/compose.loon.yaml release/loon-wg-setup.sh release/SHA256SUMS --clobber
           gh release edit "$tag" --draft=false --latest=false
